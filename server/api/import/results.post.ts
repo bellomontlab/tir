@@ -176,37 +176,42 @@ export default defineEventHandler(async (event) => {
               }
 
               if (extension === ".ckl" || extension === ".cklb") {
-                if (extension === ".ckl") {
-                  logCklSchemaFindings(fileBuffer, baseFilename);
-                }
+                try {
+                  if (extension === ".ckl") {
+                    logCklSchemaFindings(fileBuffer, baseFilename);
+                  }
 
-                const checklistText = fileBuffer.toString("utf-8");
-                const result =
-                  extension === ".ckl"
-                    ? await importChecklist(checklistText, systemId)
-                    : await importChecklistV3(JSON.parse(checklistText) as ChecklistV3, systemId);
+                  const checklistText = fileBuffer.toString("utf-8");
+                  const result =
+                    extension === ".ckl"
+                      ? await importChecklist(checklistText, systemId)
+                      : await importChecklistV3(JSON.parse(checklistText) as ChecklistV3, systemId);
 
-                if (result.error) {
+                  if (!result.error) {
+                    importedFiles.push(filename);
+                    continue;
+                  }
+
                   if (result.reason) {
                     rejectedChecklists.push(`${filename}: ${result.reason}`);
                     continue;
                   }
-
-                  throw createError({
-                    statusCode: 500,
-                    statusMessage: "Checklist import failed",
-                    message: [
-                      `An unexpected error occurred while importing ${filename}.`,
-                      ...(importedFiles.length
-                        ? [`Previously imported:\n${importedFiles.join("\n")}`]
-                        : []),
-                      "Some changes may have been saved. Review the system before retrying.",
-                    ].join("\n\n"),
-                    data: { refreshRequired: true },
-                  });
+                } catch (error) {
+                  logger.error(error);
                 }
 
-                importedFiles.push(filename);
+                throw createError({
+                  statusCode: 500,
+                  statusMessage: "Checklist import failed",
+                  message: [
+                    `An unexpected error occurred while importing ${filename}.`,
+                    ...(importedFiles.length
+                      ? [`Previously imported:\n${importedFiles.join("\n")}`]
+                      : []),
+                    "Some changes may have been saved. Review the system before retrying.",
+                  ].join("\n\n"),
+                  data: { refreshRequired: true },
+                });
               }
             }
           } finally {
