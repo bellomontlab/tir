@@ -108,9 +108,10 @@ export default defineEventHandler(async (event) => {
         ];
 
         for (let i = 0; i < uploadedFiles.length; i++) {
-          const tempDir = fs.mkdtempSync(path.join(config.temp_folder, "results-"));
-
+          let filename = uploadedFiles[i].originalFilename;
+          let tempDir: string | undefined;
           try {
+            tempDir = fs.mkdtempSync(path.join(config.temp_folder, "results-"));
             let fileList: string[];
 
             const newFileName = path.join(
@@ -127,6 +128,7 @@ export default defineEventHandler(async (event) => {
             }
 
             for (let j = 0; j < fileList.length; j++) {
+              filename = path.relative(tempDir, fileList[j]);
               const baseFilename = path.basename(fileList[j]);
               let systemId;
 
@@ -156,39 +158,26 @@ export default defineEventHandler(async (event) => {
 
               const fileBuffer = fs.readFileSync(fileList[j]);
               const extension = path.extname(baseFilename);
-              const filename = path.relative(tempDir, fileList[j]);
 
-              try {
-                if (extension === ".xml") {
-                  if (verifyXccdf(fileBuffer, baseFilename)) {
-                    await importXccdf(fileBuffer.toString("utf-8"), systemId);
-                    await updateSystemLastUpdate([systemId]);
-                    importedFiles.push(filename);
-                  }
-                }
-
-                if (extension === ".nessus") {
-                  if (!nessusMatches[i]?.length) {
-                    throw createError({
-                      statusCode: 400,
-                      statusMessage: "Missing Nessus system assignments.",
-                    });
-                  }
-
-                  await importNessus(fileBuffer.toString("utf-8"), nessusMatches[i]);
-                  await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
+              if (extension === ".xml") {
+                if (verifyXccdf(fileBuffer, baseFilename)) {
+                  await importXccdf(fileBuffer.toString("utf-8"), systemId);
+                  await updateSystemLastUpdate([systemId]);
                   importedFiles.push(filename);
                 }
-              } catch (error) {
-                const failure = createError(error instanceof Error ? error : { cause: error });
-                failure.message = [
-                  failure.statusMessage || `An unexpected error occurred while importing ${filename}.`,
-                  ...importSummary(),
-                ].join("\n\n");
-                failure.data = {
-                  refreshRequired: importedFiles.length > 0 || failure.statusCode >= 500,
-                };
-                throw failure;
+              }
+
+              if (extension === ".nessus") {
+                if (!nessusMatches[i]?.length) {
+                  throw createError({
+                    statusCode: 400,
+                    statusMessage: "Missing Nessus system assignments.",
+                  });
+                }
+
+                await importNessus(fileBuffer.toString("utf-8"), nessusMatches[i]);
+                await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
+                importedFiles.push(filename);
               }
 
               if (extension === ".ckl" || extension === ".cklb") {
@@ -228,8 +217,22 @@ export default defineEventHandler(async (event) => {
                 });
               }
             }
+          } catch (error) {
+            const failure = createError<{ refreshRequired: boolean }>(
+              error instanceof Error ? error : { cause: error },
+            );
+            if (failure.data?.refreshRequired) throw failure;
+
+            failure.message = [
+              failure.statusMessage || `An unexpected error occurred while importing ${filename}.`,
+              ...importSummary(),
+            ].join("\n\n");
+            failure.data = {
+              refreshRequired: importedFiles.length > 0 || failure.statusCode >= 500,
+            };
+            throw failure;
           } finally {
-            fs.rmSync(tempDir, { recursive: true, force: true });
+            if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
           }
         }
         if (rejectedChecklists.length) {
