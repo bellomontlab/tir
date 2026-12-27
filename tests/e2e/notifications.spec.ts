@@ -1,0 +1,88 @@
+import { expect, test, type Page } from "./fixtures";
+
+type Named = { id: number; name: string };
+
+async function postJson<T>(page: Page, url: string, data: unknown): Promise<T> {
+  const response = await page.request.post(url, { data });
+  expect(response.ok(), `POST ${url} answered ${response.status()}`).toBeTruthy();
+  return response.json();
+}
+
+async function getJson<T>(page: Page, url: string): Promise<T> {
+  const response = await page.request.get(url);
+  expect(response.ok(), `GET ${url} answered ${response.status()}`).toBeTruthy();
+  return response.json();
+}
+
+// An open Headless UI dialog marks the rest of the page inert. The notification stack
+// renders outside the page, so a notification raised from inside a dialog is exposed to
+// assistive technology, takes focus and clicks, and dismissing it leaves the dialog open.
+// The dialog's focus trap still wraps Tab inside the dialog, so focus is placed directly.
+test("a notification raised from an open dialog can be dismissed", async ({ userPage }) => {
+  const stamp = Date.now();
+  const company = await postJson<Named>(userPage, "/api/tiers/create", {
+    name: `E2E Notification Company ${stamp}`,
+    parentId: null,
+  });
+  let boundary: Named | undefined;
+
+  try {
+    const [classifications, rmfVersions, libraries] = await Promise.all([
+      getJson<Named[]>(userPage, "/api/boundaries/listClassification"),
+      getJson<Named[]>(userPage, "/api/boundaries/listRMFVersions"),
+      getJson<Named[]>(userPage, "/api/stigLibrary"),
+    ]);
+    expect(
+      rmfVersions.length,
+      "the instance needs a policy document with controls",
+    ).toBeGreaterThan(0);
+    boundary = await postJson<Named>(userPage, "/api/boundaries/create", {
+      name: `E2E Notification Boundary ${stamp}`,
+      StigLibraryId: libraries[0]?.id ?? null,
+      TierId: company.id,
+      ClassificationId: classifications[0].id,
+      caveats: "",
+      PolicyDocumentId: rmfVersions[0].id,
+    });
+
+    await userPage.route("**/api/boundaries/*/exports/nessus**", (route) =>
+      route.abort("connectionfailed"),
+    );
+    await userPage.goto(`/company-boundary/${boundary.id}`);
+    const dialog = userPage.getByRole("dialog");
+    const nessusTab = dialog.getByRole("link", { name: "Nessus" });
+    // The link answers only once the page has hydrated, so retry the click until it opens.
+    await expect(async () => {
+      await userPage.getByRole("link", { name: "Export Data" }).click();
+      await expect(nessusTab).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await nessusTab.click();
+    const download = dialog.getByRole("button", { name: "Download" });
+
+    const stack = userPage.locator('[aria-live="polite"]');
+    const message = stack.getByText("Network Error");
+    const close = stack.getByRole("button", { name: "Close" });
+
+    await download.click();
+    await expect(message).toBeVisible();
+    expect(
+      await stack.evaluate((el) => el.closest('[inert], [aria-hidden="true"]') === null),
+      "the stack must stay outside the inert part of the page",
+    ).toBe(true);
+    await close.click();
+    await expect(message).toBeHidden();
+    await expect(download).toBeVisible();
+
+    await download.click();
+    await expect(message).toBeVisible();
+    await close.focus();
+    await expect(close).toBeFocused();
+    await userPage.keyboard.press("Enter");
+    await expect(message).toBeHidden();
+    await expect(download).toBeVisible();
+  } finally {
+    if (boundary)
+      await userPage.request.post("/api/boundaries/delete", { data: { id: boundary.id } });
+    await userPage.request.post("/api/tiers/remove", { data: { id: company.id } });
+  }
+});
