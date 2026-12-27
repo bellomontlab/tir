@@ -18,12 +18,7 @@ export default defineNitroPlugin(async () => {
     }
     logger.info({ service: "SCTM", message: "SCTM Imports Complete" });
   } catch (error) {
-    logger.error({ 
-      service: "SCTM", 
-      message: "SCTM import failed", 
-      error 
-    });
-    logSequelizeError(error);
+    logSequelizeError(error, { service: "SCTM", context: "SCTM import failed" });
   } finally {
     await runDbRepairs([missingControlRecords]);
     signalReady(CONTROL_DATA_IMPORT_SIGNAL);
