@@ -15,10 +15,7 @@ async function getJson<T>(page: Page, url: string): Promise<T> {
   return response.json();
 }
 
-// An open Headless UI dialog marks the rest of the page inert. The notification stack
-// renders outside the page, so a notification raised from inside a dialog is exposed to
-// assistive technology, takes focus and clicks, and dismissing it leaves the dialog open.
-// The dialog's focus trap still wraps Tab inside the dialog, so focus is placed directly.
+// The dialog's focus trap wraps Tab inside the dialog, so focus is placed on the toast directly.
 test("a notification raised from an open dialog can be dismissed", async ({ userPage }) => {
   const rmfVersions = await getJson<Named[]>(userPage, "/api/boundaries/listRMFVersions");
   test.skip(
@@ -82,8 +79,13 @@ test("a notification raised from an open dialog can be dismissed", async ({ user
     await expect(message).toBeHidden();
     await expect(download).toBeVisible();
   } finally {
-    if (boundary)
-      await userPage.request.post("/api/boundaries/delete", { data: { id: boundary.id } });
-    await userPage.request.post("/api/tiers/remove", { data: { id: company.id } });
+    if (boundary) {
+      const deleted = await userPage.request.post("/api/boundaries/delete", {
+        data: { id: boundary.id },
+      });
+      expect.soft(deleted.ok(), `boundary delete answered ${deleted.status()}`).toBeTruthy();
+    }
+    const removed = await userPage.request.post("/api/tiers/remove", { data: { id: company.id } });
+    expect.soft(removed.ok(), `company remove answered ${removed.status()}`).toBeTruthy();
   }
 });
