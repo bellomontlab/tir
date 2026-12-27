@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 type Named = { id: number; name: string };
 
@@ -19,6 +20,11 @@ async function getJson<T>(page: Page, url: string): Promise<T> {
 // assistive technology, takes focus and clicks, and dismissing it leaves the dialog open.
 // The dialog's focus trap still wraps Tab inside the dialog, so focus is placed directly.
 test("a notification raised from an open dialog can be dismissed", async ({ userPage }) => {
+  const rmfVersions = await getJson<Named[]>(userPage, "/api/boundaries/listRMFVersions");
+  test.skip(
+    rmfVersions.length === 0,
+    "no policy document with controls, so no boundary can be created here (lmco/tir#309)",
+  );
   const stamp = Date.now();
   const company = await postJson<Named>(userPage, "/api/tiers/create", {
     name: `E2E Notification Company ${stamp}`,
@@ -27,15 +33,10 @@ test("a notification raised from an open dialog can be dismissed", async ({ user
   let boundary: Named | undefined;
 
   try {
-    const [classifications, rmfVersions, libraries] = await Promise.all([
+    const [classifications, libraries] = await Promise.all([
       getJson<Named[]>(userPage, "/api/boundaries/listClassification"),
-      getJson<Named[]>(userPage, "/api/boundaries/listRMFVersions"),
       getJson<Named[]>(userPage, "/api/stigLibrary"),
     ]);
-    expect(
-      rmfVersions.length,
-      "the instance needs a policy document with controls",
-    ).toBeGreaterThan(0);
     boundary = await postJson<Named>(userPage, "/api/boundaries/create", {
       name: `E2E Notification Boundary ${stamp}`,
       StigLibraryId: libraries[0]?.id ?? null,
