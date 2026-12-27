@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 type Named = { id: number; name: string };
 
@@ -14,12 +15,33 @@ async function getJson<T>(page: Page, url: string): Promise<T> {
   return response.json();
 }
 
-// The vulnerability page must not crash when the API has nothing for it: a missing
-// vulnerability answers 404 and a caller without a role on the boundary answers 403.
-test("a vulnerability that cannot be loaded shows an error page", async ({
+async function expectErrorPage(page: Page, path: string, status: number, message: string) {
+  const response = await page.goto(path);
+  expect(response?.status()).toBe(status);
+  await expect(page.getByRole("heading", { name: String(status) })).toBeVisible();
+  await expect(page.getByText(message)).toBeVisible();
+}
+
+// The vulnerability page must not crash when the API has nothing for it. A boundary the
+// caller has no role on, including one that does not exist, answers 403 for anyone.
+test("a boundary the caller has no role on shows the 403 page", async ({ userPage }) => {
+  await expectErrorPage(
+    userPage,
+    "/company-boundary/999999/VulnView/999999",
+    403,
+    "Insufficient Permissions.",
+  );
+});
+
+test("a vulnerability that is not in the boundary shows the 404 page", async ({
   userPage,
   adminPage,
 }) => {
+  const rmfVersions = await getJson<Named[]>(userPage, "/api/boundaries/listRMFVersions");
+  test.skip(
+    rmfVersions.length === 0,
+    "no policy document with controls, so no boundary can be created here (lmco/tir#309)",
+  );
   const stamp = Date.now();
   const company = await postJson<Named>(userPage, "/api/tiers/create", {
     name: `E2E Vuln Company ${stamp}`,
@@ -28,15 +50,10 @@ test("a vulnerability that cannot be loaded shows an error page", async ({
   let boundary: Named | undefined;
 
   try {
-    const [classifications, rmfVersions, libraries] = await Promise.all([
+    const [classifications, libraries] = await Promise.all([
       getJson<Named[]>(userPage, "/api/boundaries/listClassification"),
-      getJson<Named[]>(userPage, "/api/boundaries/listRMFVersions"),
       getJson<Named[]>(userPage, "/api/stigLibrary"),
     ]);
-    expect(
-      rmfVersions.length,
-      "the instance needs a policy document with controls",
-    ).toBeGreaterThan(0);
     boundary = await postJson<Named>(userPage, "/api/boundaries/create", {
       name: `E2E Vuln Boundary ${stamp}`,
       StigLibraryId: libraries[0]?.id ?? null,
@@ -47,15 +64,8 @@ test("a vulnerability that cannot be loaded shows an error page", async ({
     });
     const missingVuln = `/company-boundary/${boundary.id}/VulnView/999999`;
 
-    const notFound = await userPage.goto(missingVuln);
-    expect(notFound?.status()).toBe(404);
-    await expect(userPage.getByRole("heading", { name: "404" })).toBeVisible();
-    await expect(userPage.getByText("Vulnerability not found.")).toBeVisible();
-
-    const forbidden = await adminPage.goto(missingVuln);
-    expect(forbidden?.status()).toBe(403);
-    await expect(adminPage.getByRole("heading", { name: "403" })).toBeVisible();
-    await expect(adminPage.getByText("Insufficient Permissions.")).toBeVisible();
+    await expectErrorPage(userPage, missingVuln, 404, "Vulnerability not found.");
+    await expectErrorPage(adminPage, missingVuln, 403, "Insufficient Permissions.");
   } finally {
     if (boundary)
       await userPage.request.post("/api/boundaries/delete", { data: { id: boundary.id } });
