@@ -26,7 +26,12 @@ import { System } from "../../../db/models/system";
 import { Stig } from "../../../db/models/stig";
 import { StigData } from "../../../db/models/stigData";
 import { createControlRecordsForPolicyDocument } from "../../utils/controls";
-import { countZipEntry, createZipBudget, zipSizeLimiter } from "../../utils/zipBudget";
+import {
+  countZipEntry,
+  createZipBudget,
+  zipSizeLimiter,
+  type ZipBudget,
+} from "../../utils/zipBudget";
 import { StigOverride } from "~/db/models/stigOverride";
 import { BoundaryLookup, BoundaryExportObject } from "../../utils/exporter";
 import { latestOverridesForSystem } from "../../utils/stigOverrideImport";
@@ -93,6 +98,7 @@ export default defineEventHandler(async (event) => {
     checkResult.BoundaryRoleId === 3
   ) {
     const requestDir = fs.mkdtempSync(path.join(config.temp_folder, "boundary-import-"));
+    const zipBudget = createZipBudget();
     try {
       const body = await processNodeRequest(event.node.req, requestDir);
       const uploadedFiles = body.files;
@@ -103,7 +109,11 @@ export default defineEventHandler(async (event) => {
 
         const uploadedFile = uploadedFiles[i];
         if (path.extname(uploadedFile.originalFilename) === ".zip") {
-          fileList = await processZip(uploadedFile.filepath, path.join(requestDir, `zip-${i}`));
+          fileList = await processZip(
+            uploadedFile.filepath,
+            path.join(requestDir, `zip-${i}`),
+            zipBudget,
+          );
         } else {
           const newFileName = path.join(
             requestDir,
@@ -543,16 +553,24 @@ async function createControlRecordsAfterImport(boundaryId: number, policyDocumen
   }
 }
 
-const processZip = async (zipFile: string, outputPath: string): Promise<string[]> => {
+const processZip = async (
+  zipFile: string,
+  outputPath: string,
+  zipBudget: ZipBudget,
+): Promise<string[]> => {
   if (!fs.existsSync(outputPath)) {
     fs.mkdirSync(outputPath, { recursive: true });
   }
 
-  const filelist = await extractLibrary(zipFile, outputPath);
+  const filelist = await extractLibrary(zipFile, outputPath, zipBudget);
 
   return filelist;
 };
-const extractLibrary = async (sourceZip: string, outputDirectory: string): Promise<string[]> => {
+const extractLibrary = async (
+  sourceZip: string,
+  outputDirectory: string,
+  zipBudget: ZipBudget,
+): Promise<string[]> => {
   const temp = path.join(outputDirectory, "tempExtraction");
   const fileList: string[] = [];
 
@@ -566,7 +584,6 @@ const extractLibrary = async (sourceZip: string, outputDirectory: string): Promi
   });
   let fileIndex = 0;
   let extractionFailed = false;
-  const zipBudget = createZipBudget();
   try {
     await new Promise<void>((resolve, reject) => {
       zip.on("entry", (entry) => {
