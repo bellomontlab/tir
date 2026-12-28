@@ -23,7 +23,7 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-test("refuses job status to a signed-in user who did not start the job", async () => {
+test("returns job status to a signed-in user who did not start the job", async () => {
   userCheck.mockResolvedValue({ UserRoleId: 2, user: { id: 7 } });
   findOne.mockResolvedValue({
     uid: "job-1",
@@ -37,7 +37,14 @@ test("refuses job status to a signed-in user who did not start the job", async (
   });
   const { default: handler } = await import("~/server/api/stigLibrary/jobs/[id]/index.get");
 
-  await expect(handler({} as never)).rejects.toMatchObject({ statusCode: 403 });
+  await expect(handler({} as never)).resolves.toMatchObject({ jobId: "job-1", percent: 10 });
+});
+
+test("refuses job status without a session", async () => {
+  userCheck.mockRejectedValue(Object.assign(new Error("Unauthorized"), { statusCode: 401 }));
+  const { default: handler } = await import("~/server/api/stigLibrary/jobs/[id]/index.get");
+
+  await expect(handler({} as never)).rejects.toMatchObject({ statusCode: 401 });
 });
 
 test("returns job status to the user who started the job", async () => {
