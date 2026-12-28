@@ -12,6 +12,7 @@ let boundaryA: number;
 let boundaryB: number;
 let itemA: number;
 let itemB: number;
+let nessusItemA: number;
 
 beforeAll(async () => {
   db = await openSummaryDb();
@@ -46,6 +47,13 @@ beforeAll(async () => {
       ...stamps,
     } as never)
   ).id;
+  nessusItemA = (await db.EvaluationItem.create({ Office_Org: "Nessus A", ...stamps } as never)).id;
+  const plugin = await db.addPlugin("Nessus plugin", "High");
+  await db.NessusPlugin_Boundary.create({
+    BoundaryId: boundaryA,
+    NessusPluginId: plugin.id,
+    EvaluationItemId: nessusItemA,
+  } as never);
 });
 
 afterAll(() => db?.close());
@@ -89,4 +97,35 @@ test("updates only allow-listed fields on an item in the checked boundary", asyn
   const updated = await db.EvaluationItem.findByPk(itemA);
   expect(updated?.Office_Org).toBe("Updated");
   expect(updated?.EvaluationId).not.toBe(999);
+});
+
+test("updates a Nessus item through the boundary that owns its plugin", async () => {
+  caller = { id: 2, BoundaryRoleId: 3 };
+
+  await expect(
+    updateItem({
+      id: nessusItemA,
+      BoundaryId: boundaryA,
+      Office_Org: "Nessus updated",
+      Milestone: [],
+      Milestone_Completion_Dte: [],
+    }),
+  ).resolves.toEqual({ error: false });
+
+  const updated = await db.EvaluationItem.findByPk(nessusItemA);
+  expect(updated?.Office_Org).toBe("Nessus updated");
+});
+
+test("refuses a Nessus item through a boundary that does not own its plugin", async () => {
+  caller = { id: 2, BoundaryRoleId: 3 };
+
+  await expect(
+    updateItem({
+      id: nessusItemA,
+      BoundaryId: boundaryB,
+      Office_Org: "stolen",
+      Milestone: [],
+      Milestone_Completion_Dte: [],
+    }),
+  ).rejects.toMatchObject({ statusCode: 403 });
 });

@@ -1,5 +1,6 @@
+/* eslint-disable camelcase */
 import { DateTime } from "luxon";
-import { Evaluation, EvaluationItem, Milestone } from "../../../db/models";
+import { Evaluation, EvaluationItem, Milestone, NessusPlugin_Boundary } from "../../../db/models";
 
 const EDITABLE_FIELDS = [
   "Office_Org",
@@ -16,6 +17,16 @@ const EDITABLE_FIELDS = [
   "Residual_Risk_Level",
   "Recommendations",
 ] as const;
+
+// STIG items hang off an Evaluation; Nessus items are reached through NessusPlugin_Boundary.
+async function boundaryOfItem(evaluationItem: EvaluationItem): Promise<number | null> {
+  if (evaluationItem.Evaluation) return evaluationItem.Evaluation.BoundaryId;
+  const pluginBoundary = await NessusPlugin_Boundary.findOne({
+    where: { EvaluationItemId: evaluationItem.id },
+    attributes: ["BoundaryId"],
+  });
+  return pluginBoundary ? Number(pluginBoundary.get("BoundaryId")) : null;
+}
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -41,7 +52,8 @@ export default defineEventHandler(async (event) => {
   if (!evaluationItem) {
     return { error: true, errorMsg: `Evaluation Item: ${body.id} not found.` };
   }
-  if (evaluationItem.Evaluation?.BoundaryId !== Number(body.BoundaryId)) {
+  const itemBoundaryId = await boundaryOfItem(evaluationItem);
+  if (itemBoundaryId !== Number(body.BoundaryId)) {
     throw createError({
       statusCode: 403,
       statusMessage: "Insufficient Permissions.",
