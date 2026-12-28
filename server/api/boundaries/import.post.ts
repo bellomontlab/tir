@@ -571,12 +571,14 @@ const extractLibrary = async (sourceZip: string, outputDirectory: string): Promi
     await new Promise<void>((resolve, reject) => {
       zip.on("entry", (entry) => {
         try {
-          countZipEntry(zipBudget, entry.fileName.endsWith("/") ? 0 : entry.uncompressedSize);
+          const isJson =
+            !entry.fileName.endsWith("/") && path.extname(entry.fileName).toLowerCase() === ".json";
+          countZipEntry(zipBudget, isJson ? entry.uncompressedSize : 0);
           if (entry.fileName.endsWith("/")) {
             zip.readEntry();
             return;
           }
-          if (path.extname(entry.fileName).toLowerCase() === ".json") {
+          if (isJson) {
             const outPath = path.join(temp, `${fileIndex++}-${path.basename(entry.fileName)}`);
             zip.openReadStream(entry, (err, readStream) => {
               if (err || !readStream) {

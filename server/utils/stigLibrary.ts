@@ -877,7 +877,7 @@ const extractLibrary = async (
           return;
         }
         if (path.extname(entry.fileName).toLowerCase() !== ".zip") {
-          countZipEntry(zipBudget, entry.uncompressedSize);
+          countZipEntry(zipBudget, 0);
           return;
         }
 
@@ -885,7 +885,7 @@ const extractLibrary = async (
         const classification = classificationFromPackageName(name);
 
         if (!classification) {
-          countZipEntry(zipBudget, entry.uncompressedSize);
+          countZipEntry(zipBudget, 0);
           skippedPackages.push(name);
           return;
         }
@@ -904,7 +904,7 @@ const extractLibrary = async (
               return;
             }
             if (path.extname(nestedEntry.fileName).toLowerCase() !== ".xml") {
-              countZipEntry(zipBudget, nestedEntry.uncompressedSize);
+              countZipEntry(zipBudget, 0);
               return;
             }
 

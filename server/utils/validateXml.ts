@@ -77,15 +77,16 @@ const loadSchemaFiles = (): Record<string, Buffer> => {
   if (schemaFiles) {
     return schemaFiles;
   }
-  schemaFiles = {};
+  const loaded: Record<string, Buffer> = {};
   for (const name of fs.readdirSync(SCHEMA_DIR)) {
     const file = path.join(SCHEMA_DIR, name);
     const bytes = fs.readFileSync(file);
     for (const key of schemaLookupKeys(file)) {
-      schemaFiles[key] = bytes;
+      loaded[key] = bytes;
     }
   }
-  xmlRegisterInputProvider(new XmlBufferInputProvider(schemaFiles));
+  xmlRegisterInputProvider(new XmlBufferInputProvider(loaded));
+  schemaFiles = loaded;
   return schemaFiles;
 };
 
