@@ -103,8 +103,8 @@ export default defineEventHandler(async (event) => {
   evaluationItem.setDataValue("lastUpdate", body.lastUpdate);
   if (evaluationItem.Evaluation) {
     evaluationItem.Evaluation.setDataValue("lastUpdate", body.lastUpdate);
-    evaluationItem.Evaluation.save();
+    await evaluationItem.Evaluation.save();
   }
-  evaluationItem.save();
+  await evaluationItem.save();
   return { error: false };
 });

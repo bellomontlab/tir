@@ -22,12 +22,7 @@ import {
 } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
-  const body = await proccessNodeRequest(event.node.req);
   const query = await getQuery(event);
-  const isPreview = false;
-  const config = useRuntimeConfig();
-  const uploadedFiles = Array.isArray(body.file) ? body.file : [body.file];
-  const warnings: { controlNumber: string; field: string; value: any; message: string }[] = [];
   if (query === undefined || query.boundaryId === undefined) {
     return "Must specify boundary ID parameter";
   }
@@ -40,6 +35,12 @@ export default defineEventHandler(async (event) => {
       statusMessage: "Insufficient Permissions.",
     });
   }
+
+  const body = await proccessNodeRequest(event.node.req);
+  const isPreview = false;
+  const config = useRuntimeConfig();
+  const uploadedFiles = Array.isArray(body.file) ? body.file : [body.file];
+  const warnings: { controlNumber: string; field: string; value: any; message: string }[] = [];
 
   try {
     let totalUpdated = 0;
