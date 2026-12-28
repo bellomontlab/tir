@@ -28,6 +28,22 @@ describe("recentImportedLibraries", () => {
     ]);
   });
 
+  test("leaves out libraries whose import has not finished", () => {
+    const libraries = [
+      {
+        id: 1,
+        filename: "done.zip",
+        importedDate: "2026-10-01T00:00:00.000Z",
+        libraryDate: "2026-09-01",
+      },
+      { id: 2, filename: "pending.zip", importedDate: null, libraryDate: "2026-12-01" },
+    ];
+
+    expect(recentImportedLibraries(libraries).map((library) => library.filename)).toEqual([
+      "done.zip",
+    ]);
+  });
+
   test("returns an empty list when nothing has been imported", () => {
     expect(recentImportedLibraries(null)).toEqual([]);
     expect(recentImportedLibraries([])).toEqual([]);

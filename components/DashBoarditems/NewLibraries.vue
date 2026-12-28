@@ -30,17 +30,30 @@
         </NuxtLink>
       </div>
     </li>
-    <li v-if="recentLibraries.length === 0" class="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+    <li v-if="!error && recentLibraries.length === 0" class="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
       No libraries imported yet.
     </li>
   </ul>
+  <ErrorNotification
+    v-if="showErrorNotification"
+    :show="showErrorNotification"
+    :error="errorObject"
+    @show="showErrorNotification = false"
+  />
 </template>
 
 <script setup>
 import { DateTime } from "luxon";
 import { recentImportedLibraries } from "~/utils/dashboardLibraries";
 
-const { data: stigLibraries } = await useFetch("/api/stigLibrary");
+const { data: stigLibraries, error } = await useFetch("/api/stigLibrary");
+const showErrorNotification = ref(false);
+const errorObject = ref();
+
+if (error.value) {
+  errorObject.value = error.value;
+  showErrorNotification.value = true;
+}
 
 const recentLibraries = computed(() => recentImportedLibraries(stigLibraries.value));
 

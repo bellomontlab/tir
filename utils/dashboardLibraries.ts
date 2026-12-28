@@ -18,7 +18,8 @@ export function recentImportedLibraries<T extends DashboardLibrary>(
 ): T[] {
   if (!libraries?.length) return [];
 
-  return [...libraries]
+  return libraries
+    .filter((library) => library.importedDate !== null)
     .sort((left, right) => libraryInstant(right) - libraryInstant(left) || right.id - left.id)
     .slice(0, limit);
 }
