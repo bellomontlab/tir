@@ -34,7 +34,12 @@ export default defineEventHandler(async (event) => {
 
   const checkResult = await userCheck(event, undefined, query.boundaryId?.toString(), undefined);
 
-  if (![1, 2, 3].includes(checkResult.BoundaryRoleId)) return;
+  if (![1, 2, 3].includes(checkResult.BoundaryRoleId)) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "Insufficient Permissions.",
+    });
+  }
 
   try {
     let totalUpdated = 0;
@@ -403,8 +408,7 @@ async function parseExcelFile(filePath: string) {
     });
 
     return data;
-  }
-  catch (err:any){
+  } catch (err: any) {
     logger.info({
       service: "SCTM",
       message: `Excel parse error: ${err?.message}`,

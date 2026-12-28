@@ -25,7 +25,7 @@ function replayMessages(job: ImportJob): ProgressMessage[] {
 }
 
 export default defineEventHandler(async (event) => {
-  await userCheck(event, undefined, undefined, undefined);
+  const checkResult = await userCheck(event, undefined, undefined, undefined);
 
   const uid = getRouterParam(event, "id") as string;
 
@@ -59,6 +59,10 @@ export default defineEventHandler(async (event) => {
     stream.push(JSON.stringify({ type: "error", value: "Import job not found." })).catch(() => {});
     closeSoon();
     return stream.send();
+  }
+  if (checkResult.UserRoleId !== 1 && job.createdBy !== checkResult.user.id) {
+    jobEmitter.off(uid, listener);
+    throw createError({ statusCode: 403, statusMessage: "Insufficient Permissions." });
   }
 
   const terminal = isTerminalStatus(job.status);
