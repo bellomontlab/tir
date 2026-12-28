@@ -3,7 +3,7 @@ import * as path from "path";
 import { IncomingMessage } from "http";
 import { pipeline } from "node:stream/promises";
 import formidable from "formidable";
-import {open, ZipFile} from "yauzl";
+import { open, ZipFile } from "yauzl";
 import { DateTime } from "luxon";
 import {
   Assessment,
@@ -26,6 +26,7 @@ import { System } from "../../../db/models/system";
 import { Stig } from "../../../db/models/stig";
 import { StigData } from "../../../db/models/stigData";
 import { createControlRecordsForPolicyDocument } from "../../utils/controls";
+import { countZipEntry, createZipBudget, zipSizeLimiter } from "../../utils/zipBudget";
 import { StigOverride } from "~/db/models/stigOverride";
 import { BoundaryLookup, BoundaryExportObject } from "../../utils/exporter";
 import { latestOverridesForSystem } from "../../utils/stigOverrideImport";
@@ -104,7 +105,10 @@ export default defineEventHandler(async (event) => {
         if (path.extname(uploadedFile.originalFilename) === ".zip") {
           fileList = await processZip(uploadedFile.filepath, path.join(requestDir, `zip-${i}`));
         } else {
-          const newFileName = path.join(requestDir, `upload-${i}${path.extname(uploadedFile.originalFilename)}`);
+          const newFileName = path.join(
+            requestDir,
+            `upload-${i}${path.extname(uploadedFile.originalFilename)}`,
+          );
           fs.renameSync(uploadedFile.filepath, newFileName);
           fileList = [newFileName];
         }
@@ -273,9 +277,9 @@ export default defineEventHandler(async (event) => {
         const assessmentWithMissingSystem = boundary.Assessments.find(
           (assessment) =>
             !importedSystemIds.has(assessment.SystemId) &&
-            assessment.succeededByAssessmentId == null
+            assessment.succeededByAssessmentId == null,
         );
-        
+
         if (assessmentWithMissingSystem) {
           throw createError({
             statusCode: 400,
@@ -562,10 +566,12 @@ const extractLibrary = async (sourceZip: string, outputDirectory: string): Promi
   });
   let fileIndex = 0;
   let extractionFailed = false;
+  const zipBudget = createZipBudget();
   try {
     await new Promise<void>((resolve, reject) => {
       zip.on("entry", (entry) => {
         try {
+          countZipEntry(zipBudget, entry.fileName.endsWith("/") ? 0 : entry.uncompressedSize);
           if (entry.fileName.endsWith("/")) {
             zip.readEntry();
             return;
@@ -580,7 +586,7 @@ const extractLibrary = async (sourceZip: string, outputDirectory: string): Promi
 
               const writeStream = fs.createWriteStream(outPath);
 
-              pipeline(readStream, writeStream)
+              pipeline(readStream, zipSizeLimiter(zipBudget), writeStream)
                 .then(() => {
                   fileList.push(outPath);
                   zip.readEntry();
