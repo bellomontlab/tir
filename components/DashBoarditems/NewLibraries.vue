@@ -24,7 +24,7 @@
       <div class="flex flex-none items-center gap-x-4">
         <NuxtLink
           to="/libraries"
-          class="hidden rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-600 shadow-sm ring-1 ring-inset ring-gray-500 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-300 sm:block"
+          class="rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-600 shadow-sm ring-1 ring-inset ring-gray-500 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-300"
         >
           View Library<span class="sr-only">, {{ library.filename }}</span>
         </NuxtLink>
@@ -34,26 +34,18 @@
       No libraries imported yet.
     </li>
   </ul>
-  <ErrorNotification
-    v-if="showErrorNotification"
-    :show="showErrorNotification"
-    :error="errorObject"
-    @show="showErrorNotification = false"
-  />
 </template>
 
 <script setup>
 import { DateTime } from "luxon";
 import { recentImportedLibraries } from "~/utils/dashboardLibraries";
+import { useAlertsStore } from "~/stores/AlertsStore";
 
 const { data: stigLibraries, error } = await useFetch("/api/stigLibrary");
-const showErrorNotification = ref(false);
-const errorObject = ref();
 
-if (error.value) {
-  errorObject.value = error.value;
-  showErrorNotification.value = true;
-}
+onMounted(() => {
+  if (error.value) useAlertsStore().reportError("Unable to load libraries", error.value);
+});
 
 const recentLibraries = computed(() => recentImportedLibraries(stigLibraries.value));
 
