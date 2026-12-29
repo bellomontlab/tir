@@ -42,10 +42,14 @@ const system = {
   addStig,
 };
 
-const resultsXml = (ruleId: string, result: string) => `<?xml version="1.0" encoding="UTF-8"?>
+const resultsXml = (
+  ruleId: string,
+  result: string,
+  idPrefix = "xccdf_mil.disa.stig_rule_",
+) => `<?xml version="1.0" encoding="UTF-8"?>
 <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="xccdf_mil.disa.stig_benchmark_RHEL_9_STIG">
   <TestResult id="xccdf_mil.disa.stig_testresult_scan">
-    <rule-result idref="xccdf_mil.disa.stig_rule_${ruleId}">
+    <rule-result idref="${idPrefix}${ruleId}">
       <result>${result}</result>
     </rule-result>
     <rule-result idref="xccdf_mil.disa.stig_rule_SV-999999r1_rule">
@@ -87,6 +91,13 @@ test("imports a passing result when the scan rule id matches the library exactly
 
 test("leaves the assessment item unchanged when the scan rule belongs to a different SV", async () => {
   await importXccdf(resultsXml("SV-257778r1155676_rule", "fail"), 2);
+
+  expect(setDataValue).not.toHaveBeenCalled();
+  expect(saveAssessmentItem).not.toHaveBeenCalled();
+});
+
+test("leaves the assessment item unchanged when a non-DISA rule id carries the same SV number", async () => {
+  await importXccdf(resultsXml("SV-257777r1155676_rule", "fail", "xccdf_other_rule_"), 2);
 
   expect(setDataValue).not.toHaveBeenCalled();
   expect(saveAssessmentItem).not.toHaveBeenCalled();

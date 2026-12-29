@@ -103,9 +103,11 @@ type resultElement = {
   [key: string]: any;
 };
 
+const disaRuleId = /^(?:xccdf_mil\.disa\.stig_rule_)?(SV-\d+)r\d+_rule$/i;
+
 function stigVulnerabilityId(ruleId: string): string | undefined {
-  const match = ruleId.match(/SV-\d+/i);
-  return match?.[0].toUpperCase();
+  const match = ruleId.match(disaRuleId);
+  return match?.[1].toUpperCase();
 }
 
 function findVulnElementBySV(array: resultElement[], SVNum: string): resultElement | undefined {
